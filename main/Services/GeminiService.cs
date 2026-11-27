@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -21,19 +22,15 @@ namespace TextInputter.Services
         private readonly string _apiKey;
 
         // Thứ tự ưu tiên: quota nhiều nhất → ít nhất, tự fallback khi quota hết.
-        // Tất cả đều hỗ trợ Vision (đọc ảnh), có free tier, shutdown sớm nhất Jun 2026.
+        // Giữ mặc định các model free-tier để tránh rớt sang model pro khi free quota đã cạn.
         // ─────────────────────────────────────────────────────────────────────────────
         // gemini-2.5-flash-lite : quota nhiều nhất, nhanh nhất  → dùng trước
-        // gemini-3.6-flash      : model fallback ổn định
-        // gemini-2.5-flash      : cân bằng tốt
-        // gemini-3.1-pro-preview: last resort khi các model thường fail / bị ngắt
+        // gemini-2.5-flash      : cân bằng tốc độ/chất lượng
         // ─────────────────────────────────────────────────────────────────────────────
         private static readonly string[] MODEL_FALLBACK_LIST = new[]
         {
             "gemini-2.5-flash-lite", // ~nhiều nhất — fast, high-volume
-            "gemini-3.6-flash", // deprecated fallback
             "gemini-2.5-flash", // cân bằng
-            "gemini-3.1-pro-preview", // last resort mới nhất theo lỗi runtime
         };
 
         /// <summary>
@@ -147,6 +144,7 @@ Chỉ trả về JSON, không có text khác.";
                 return (null, $"File không tồn tại: {imagePath}");
 
             var lastError = "";
+            var attemptedErrors = new List<string>();
             foreach (var modelName in MODEL_FALLBACK_LIST)
             {
                 try
@@ -160,6 +158,7 @@ Chỉ trả về JSON, không có text khác.";
                     if (string.IsNullOrWhiteSpace(raw))
                     {
                         lastError = $"[{modelName}] Response rỗng (quota hết hoặc safety filter)";
+                        attemptedErrors.Add(lastError);
                         continue; // thử model tiếp theo
                     }
 
@@ -168,6 +167,7 @@ Chỉ trả về JSON, không có text khác.";
                     {
                         lastError =
                             $"[{modelName}] Parse thất bại — raw: {raw.Substring(0, Math.Min(200, raw.Length))}";
+                        attemptedErrors.Add(lastError);
                         continue; // thử model tiếp theo
                     }
 
@@ -184,6 +184,7 @@ Chỉ trả về JSON, không có text khác.";
                     // Nếu là quota/rate limit/server overload/network timeout/model not found → thử model tiếp theo
                     bool isRetryable = IsRetryableGeminiError(errDetail);
                     lastError = $"[{modelName}] {errDetail}";
+                    attemptedErrors.Add(lastError);
                     System.Diagnostics.Debug.WriteLine($"[Gemini/{modelName}] Error: {errDetail}");
 
                     if (isRetryable)
@@ -193,7 +194,14 @@ Chỉ trả về JSON, không có text khác.";
                 }
             }
 
-            return (null, lastError);
+            if (attemptedErrors.Count == 0)
+                return (null, lastError);
+
+            return (
+                null,
+                "Đã thử tất cả model fallback nhưng đều thất bại: "
+                    + string.Join(" | ", attemptedErrors)
+            );
         }
 
         private async Task<string> CallGeminiAsync(string modelName, string imagePath)

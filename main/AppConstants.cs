@@ -28,7 +28,7 @@ namespace TextInputter
         /// Gemini API key — dùng để fallback parse địa chỉ khi AddressParser confidence thấp.
         /// Lấy miễn phí tại: https://aistudio.google.com/apikey
         /// Model fallback (quota nhiều → ít, tự động chuyển khi quota hết):
-        ///   gemini-2.5-flash-lite → gemini-3.6-flash → gemini-2.5-flash → gemini-3.1-pro-preview
+        ///   gemini-2.5-flash-lite → gemini-2.5-flash
         /// Để trống ("") = tắt Gemini fallback, chỉ dùng rule-based parser.
         /// ⚠️ Không commit key này lên git nếu repo public.
         /// </summary>

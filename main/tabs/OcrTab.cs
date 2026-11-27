@@ -140,7 +140,6 @@ namespace TextInputter
             {
                 string imagePath = imageFiles[i];
                 string fileName = Path.GetFileName(imagePath);
-                bool stopBatch = false;
 
                 this.Invoke(
                     (MethodInvoker)
@@ -395,10 +394,12 @@ namespace TextInputter
                                 string failLine = $"FAILED — {geminiError}";
                                 allText.AppendLine(failLine);
                                 combinedLog.AppendLine(failLine);
-
-                                // Lỗi Gemini thường là quota / model / network; dừng batch để khỏi spam cả loạt.
-                                // Nếu muốn quét tiếp các ảnh còn lại, hãy chạy lại sau khi xử lý quota.
-                                stopBatch = true;
+                                // Không dừng batch khi Gemini lỗi (quota/rate-limit/network/model).
+                                // Vẫn tiếp tục ảnh kế tiếp để tránh block toàn bộ ca xử lý.
+                                string continueLine =
+                                    "CONTINUE — Gemini lỗi, bỏ qua ảnh này và tiếp tục batch.";
+                                allText.AppendLine(continueLine);
+                                combinedLog.AppendLine(continueLine);
                             }
                         }
                         else
@@ -513,23 +514,6 @@ namespace TextInputter
                             warnCount++;
                         }
                         combinedLog.AppendLine();
-                    }
-
-                    if (stopBatch)
-                    {
-                        this.Invoke(
-                            (MethodInvoker)
-                                delegate
-                                {
-                                    txtResult.Text = allText.ToString();
-                                    txtResult.SelectionStart = txtResult.Text.Length;
-                                    txtResult.ScrollToCaret();
-                                    txtProcessLog.Text = allText.ToString();
-                                    txtProcessLog.SelectionStart = txtProcessLog.Text.Length;
-                                    txtProcessLog.ScrollToCaret();
-                                }
-                        );
-                        break;
                     }
 
                     // Không cần dòng kẻ cuối — header của file tiếp theo đã có kẻ ═══
